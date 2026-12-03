@@ -182,6 +182,20 @@ func (c *Client) EnsureOrg(ctx context.Context, name, description, sudoUser stri
 	return err
 }
 
+// EnsureOwner succeeds if name already exists as either a personal user or an organization;
+// otherwise it creates a new private organization with that name.
+func (c *Client) EnsureOwner(ctx context.Context, name, description, sudoUser string) error {
+	if _, err := c.GetUser(ctx, name); err == nil {
+		return nil
+	} else {
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			return err
+		}
+	}
+	return c.EnsureOrg(ctx, name, description, sudoUser)
+}
+
 type Repository struct {
 	ID              int64     `json:"id"`
 	FullName        string    `json:"full_name"`
@@ -231,14 +245,26 @@ func (c *Client) ListMirrors(ctx context.Context) ([]Repository, error) {
 }
 
 func (c *Client) ListOrgRepos(ctx context.Context, org string) ([]Repository, error) {
+	return c.ListOwnerRepos(ctx, org)
+}
+
+// ListOwnerRepos lists all repositories owned by either an organization or a personal user.
+func (c *Client) ListOwnerRepos(ctx context.Context, owner string) ([]Repository, error) {
+	prefix := fmt.Sprintf("/api/v1/orgs/%s/repos", url.PathEscape(owner))
 	var all []Repository
 	for page := 1; page <= 100; page++ {
 		var batch []Repository
-		path := fmt.Sprintf("/api/v1/orgs/%s/repos?limit=50&page=%d", url.PathEscape(org), page)
+		path := fmt.Sprintf("%s?limit=50&page=%d", prefix, page)
 		_, err := c.do(ctx, nil, http.MethodGet, path, "", nil, &batch)
 		if err != nil {
 			var apiErr *APIError
 			if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {
+				if page == 1 && strings.Contains(prefix, "/orgs/") {
+					// Owner may be a personal user rather than an org; retry via /users/{owner}/repos.
+					prefix = fmt.Sprintf("/api/v1/users/%s/repos", url.PathEscape(owner))
+					page = 0
+					continue
+				}
 				return nil, nil
 			}
 			return nil, err

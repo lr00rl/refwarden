@@ -66,8 +66,12 @@
           <input class="rw-input mono" name="source_owner" required placeholder="LatticeNet">
         </div>
         <div class="rw-field">
-          <label>{{tr .Lang "目标 Forgejo 组织（不存在将自动建私有组织）" "Target Forgejo org"}}</label>
-          <input class="rw-input mono" name="target_org" placeholder="same as source">
+          <label>{{tr .Lang "目标 Forgejo 归属（个人用户或组织；不存在将自动建私有组织）" "Target Forgejo owner (user or org; new org created as private)"}}</label>
+          <input class="rw-input mono" name="target_org" list="rw-sub-owners" placeholder="same as source (or {{.User.Username}})">
+          <datalist id="rw-sub-owners">
+            <option value="{{.User.Username}}"></option>
+            {{range .Orgs}}<option value="{{.Username}}"></option>{{end}}
+          </datalist>
         </div>
         <div class="rw-field">
           <label>{{tr .Lang "预设" "Preset"}}</label>

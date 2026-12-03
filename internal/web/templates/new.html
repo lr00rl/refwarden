@@ -18,11 +18,16 @@
 
       <div class="rw-grid-2">
         <div class="rw-field">
-          <label for="rw-target-org">{{tr .Lang "2. 目标 Forgejo 组织" "2. Target Forgejo organization"}}</label>
+          <label for="rw-target-org">{{tr .Lang "2. 目标归属（个人用户或组织）" "2. Target Forgejo owner (user or organization)"}}</label>
           <select id="rw-target-org" name="target_org" class="rw-select">
-            {{range .Orgs}}
-            <option value="{{.Username}}" {{if eq .Username "backup-repos"}}selected{{end}}>{{.Username}}</option>
-            {{end}}
+            <optgroup label="{{tr .Lang "个人用户" "Personal user"}}">
+              <option value="{{.User.Username}}">{{.User.Username}} ({{tr .Lang "个人账号" "User"}})</option>
+            </optgroup>
+            <optgroup label="{{tr .Lang "组织" "Organizations"}}">
+              {{range .Orgs}}
+              <option value="{{.Username}}" {{if eq .Username "backup-repos"}}selected{{end}}>{{.Username}}</option>
+              {{end}}
+            </optgroup>
           </select>
           <input type="text" name="new_org" class="rw-input" style="margin-top:6px" placeholder="{{tr .Lang "或输入要新建的私有组织名（留空用上面选择的）" "Or enter a new private org name (optional)"}}">
         </div>

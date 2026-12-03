@@ -833,9 +833,9 @@ func (e *Engine) CreateMirror(ctx context.Context, req CreateMirrorRequest, acto
 	defer func() { _ = e.Store.DeleteIntent(targetOrg, repoName) }()
 
 	sudoUser := e.sudoUserFor(actor)
-	// Ensure target org exists when not the current user.
-	if u, err := e.FJ.GetUser(ctx, targetOrg); err != nil || u == nil {
-		_ = e.FJ.EnsureOrg(ctx, targetOrg, "Mirror organization managed by Refwarden", sudoUser)
+	// Ensure target owner exists (accepts an existing personal user or org; creates a new private org if absent).
+	if err := e.FJ.EnsureOwner(ctx, targetOrg, "Mirror organization managed by Refwarden", sudoUser); err != nil {
+		return nil, fmt.Errorf("ensure target owner %s: %w", targetOrg, err)
 	}
 
 	if len(desc) > 255 {
@@ -937,9 +937,9 @@ func (e *Engine) PreviewSubscription(ctx context.Context, sub store.Subscription
 	if err != nil {
 		return nil, fmt.Errorf("list GitHub repos for %s: %w", sub.SourceOwner, err)
 	}
-	fjRepos, err := e.FJ.ListOrgRepos(ctx, sub.TargetOrg)
+	fjRepos, err := e.FJ.ListOwnerRepos(ctx, sub.TargetOrg)
 	if err != nil {
-		return nil, fmt.Errorf("list Forgejo org %s repos: %w", sub.TargetOrg, err)
+		return nil, fmt.Errorf("list Forgejo owner %s repos: %w", sub.TargetOrg, err)
 	}
 	existingByName := make(map[string]forgejo.Repository, len(fjRepos))
 	existingByUpstreamID := make(map[string]string)
@@ -1061,8 +1061,8 @@ func (e *Engine) RunSubscription(ctx context.Context, sub store.Subscription, ac
 	if logf == nil {
 		logf = func(string) {}
 	}
-	if err := e.FJ.EnsureOrg(ctx, sub.TargetOrg, fmt.Sprintf("Pull mirror of GitHub %s (managed by Refwarden)", sub.SourceOwner), e.sudoUserFor(actor)); err != nil {
-		return "", fmt.Errorf("ensure org %s: %w", sub.TargetOrg, err)
+	if err := e.FJ.EnsureOwner(ctx, sub.TargetOrg, fmt.Sprintf("Pull mirror of GitHub %s (managed by Refwarden)", sub.SourceOwner), e.sudoUserFor(actor)); err != nil {
+		return "", fmt.Errorf("ensure owner %s: %w", sub.TargetOrg, err)
 	}
 	items, err := e.PreviewSubscription(ctx, sub)
 	if err != nil {
