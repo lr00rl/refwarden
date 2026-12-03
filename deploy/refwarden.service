@@ -1,0 +1,33 @@
+[Unit]
+Description=Refwarden mirror control for Forgejo
+After=network.target forgejo.service
+Wants=forgejo.service
+RequiresMountsFor=/var/lib/forgejo
+
+[Service]
+User=git
+Group=refwarden-web
+UMask=0007
+ExecStart=/usr/local/bin/refwarden serve --config /etc/refwarden/refwarden.toml
+Environment=HOME=/var/lib/forgejo/data/home
+RuntimeDirectory=refwarden
+RuntimeDirectoryMode=0750
+StateDirectory=refwarden
+StateDirectoryMode=0750
+LoadCredential=forgejo-token:/etc/refwarden/credentials/forgejo-token
+LoadCredential=oidc-client-secret:/etc/refwarden/credentials/oidc-client-secret
+LoadCredential=github-public:/etc/refwarden/credentials/github-public
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=400M
+OOMScoreAdjust=500
+TimeoutStopSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/forgejo/data/forgejo-repositories /var/lib/refwarden
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

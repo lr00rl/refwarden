@@ -1,0 +1,37 @@
+[forgejo]
+app_ini = "/etc/forgejo/app.ini"
+api_url = "http://127.0.0.1:3000"
+
+[listen]
+socket = "/run/refwarden/http.sock"
+base_path = "/_mirror"
+
+[auth]
+allowed_users = ["your-admin-username"]
+require_site_admin = true
+oidc_client_id = "REPLACE_WITH_FORGEJO_OAUTH2_CLIENT_ID"
+session_idle = "30m"
+session_max = "12h"
+
+[defaults]
+preset = "code-lean"
+adopt_unmanaged = "ask"
+language = "zh"
+
+[maintenance]
+nightly = "03:00 UTC"
+sweep_interval = "10m"
+blackout = ["odd-days 17:45-19:45 UTC"]
+reclaim_grace = "1h"
+repack_when_packs_over = 20
+min_free_disk = "15%"
+git_binary = "/usr/bin/git"
+state_dir = "/var/lib/refwarden"
+credentials_dir = "/etc/refwarden/credentials"
+
+[notify]
+url = ""
+
+[[github]]
+owner = "*"
+credential = "github-public"

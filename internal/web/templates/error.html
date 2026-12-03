@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <h1>{{.Title}} <span class="mono" style="color:var(--rw-muted)">(HTTP {{.Status}})</span></h1>
+  </div>
+  <div class="rw-panel-body">
+    <p>{{.Detail}}</p>
+    <div class="rw-actions-row">
+      <a class="rw-btn primary" href="{{.BasePath}}/">{{tr .Lang "返回概览" "Back to overview"}}</a>
+      <a class="rw-btn" href="/">{{tr .Lang "返回 Forgejo" "Return to Forgejo"}}</a>
+    </div>
+  </div>
+</section>
+{{end}}

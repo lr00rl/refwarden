@@ -1,0 +1,286 @@
+{{define "content"}}
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <div>
+      <h1>{{.Mirror.FullName}}</h1>
+      <div class="rw-help mono">{{.Mirror.OriginalURL}}</div>
+    </div>
+    <div class="rw-actions-row">
+      <a class="rw-btn sm" href="{{.Mirror.HTMLURL}}" target="_blank" rel="noopener">{{tr .Lang "在 Forgejo 打开" "Open in Forgejo"}}</a>
+      <a class="rw-btn sm" href="{{.Mirror.HTMLURL}}/settings" target="_blank" rel="noopener">{{tr .Lang "Forgejo 镜像设置（地址/凭据/LFS）" "Forgejo mirror settings"}}</a>
+      <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/sync" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+        <button type="submit" class="rw-btn sm primary">{{tr .Lang "立即同步" "Sync now"}}</button>
+      </form>
+      <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/refresh-ledger" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+        <button type="submit" class="rw-btn sm">{{tr .Lang "刷新体积估算" "Refresh ledger"}}</button>
+      </form>
+      <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/repack" style="display:inline">
+        <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+        <button type="submit" class="rw-btn sm">{{tr .Lang "整理打包" "Repack"}} ({{.Mirror.PackCount}} packs)</button>
+      </form>
+    </div>
+  </div>
+  <div class="rw-panel-body">
+    <dl class="rw-kv">
+      <dt>{{tr .Lang "当前策略" "Policy"}}</dt>
+      <dd>
+        {{if .Mirror.Managed}}
+          <span class="rw-badge ok">{{presetName .Mirror.Preset .Lang}} ({{.Mirror.Preset}})</span>
+          {{if .Mirror.Drifted}}<span class="rw-badge danger">{{tr .Lang "refspec 漂移" "Drifted"}}</span>{{end}}
+        {{else}}
+          <span class="rw-badge warn">{{tr .Lang "未纳管" "Unmanaged"}}</span>
+        {{end}}
+      </dd>
+      <dt>{{tr .Lang "默认分支 / 同步" "Default branch / Sync"}}</dt>
+      <dd class="mono">{{.Mirror.DefaultBranch}} &middot; interval={{.Mirror.MirrorInterval}} &middot; {{tr .Lang "上次同步" "last"}} {{relTime .Mirror.MirrorUpdated .Lang}}</dd>
+      <dt>{{tr .Lang "引用账本" "Ref ledger"}}</dt>
+      <dd>
+        {{if .Mirror.Ledger}}
+          <div class="rw-ledger-bar lg" style="max-width:560px">
+            <div class="rw-seg-kept" style="width: {{pct .Mirror.Ledger.KeptBytes .Mirror.Ledger.DiskBytes}}%"></div>
+            <div class="rw-seg-reclaim" style="width: {{pct .Mirror.Ledger.ReclaimableBytes .Mirror.Ledger.DiskBytes}}%"></div>
+            <div class="rw-seg-other" style="width: {{pct .Mirror.Ledger.OtherBytes .Mirror.Ledger.DiskBytes}}%"></div>
+          </div>
+          <div class="rw-ledger-legend">
+            <span><i class="rw-swatch rw-seg-kept"></i>{{tr .Lang "保留" "Kept"}} {{bytes .Mirror.Ledger.KeptBytes}}</span>
+            <span><i class="rw-swatch rw-seg-reclaim"></i>{{tr .Lang "可回收" "Reclaimable"}} {{bytes .Mirror.Ledger.ReclaimableBytes}} ({{.Mirror.Ledger.OutOfPolicyRefs}} refs)</span>
+            <span><i class="rw-swatch rw-seg-other"></i>{{tr .Lang "其他/碎片" "Other"}} {{bytes .Mirror.Ledger.OtherBytes}}</span>
+            <span>{{tr .Lang "实占" "Total"}} {{bytes .Mirror.Ledger.DiskBytes}} &middot; {{relTime .Mirror.Ledger.ComputedAt .Lang}}</span>
+          </div>
+          <div class="rw-help mono">
+            branches={{index .Mirror.Ledger.RefCounts "branches"}} &middot;
+            tags={{index .Mirror.Ledger.RefCounts "tags"}} &middot;
+            pull={{index .Mirror.Ledger.RefCounts "pull"}} &middot;
+            other={{index .Mirror.Ledger.RefCounts "other"}}
+          </div>
+        {{else}}
+          <span class="rw-help">{{tr .Lang "尚未估算，点击右上角「刷新体积估算」或生成下方变更计划。" "No cached estimate yet. Click Refresh ledger or Preview plan below."}}</span>
+        {{end}}
+      </dd>
+      <dt>{{tr .Lang "页面单元" "Forgejo units"}}</dt>
+      <dd>
+        <span class="rw-badge ok">Code</span>
+        {{if .Mirror.HasReleases}}<span class="rw-badge">Releases</span>{{end}}
+        {{if .Mirror.HasWiki}}<span class="rw-badge">Wiki</span>{{end}}
+        {{if .Mirror.HasIssues}}<span class="rw-badge warn">Issues</span>{{end}}
+        {{if .Mirror.HasProjects}}<span class="rw-badge warn">Projects</span>{{end}}
+        {{if .Mirror.HasPackages}}<span class="rw-badge warn">Packages</span>{{end}}
+        {{if .Mirror.HasWikiDir}}<span class="rw-badge">wiki.git</span>{{end}}
+      </dd>
+      <dt>{{tr .Lang "当前 fetch refspecs" "Actual fetch refspecs"}}</dt>
+      <dd>
+        <details class="rw-tech">
+          <summary>{{len .Mirror.ActualRefspecs}} {{tr .Lang "条规则（展开查看）" "lines (expand)"}}</summary>
+          <pre class="rw-code">{{join .Mirror.ActualRefspecs "\n"}}</pre>
+        </details>
+      </dd>
+    </dl>
+  </div>
+</section>
+
+{{if .Plan}}
+<section class="rw-plan-box">
+  <h2 style="margin:0 0 10px">{{tr .Lang "变更计划预览（尚未修改任何数据）" "Change plan preview (nothing modified yet)"}}</h2>
+  <div class="rw-help" style="margin-bottom:10px">
+    {{tr .Lang "方向" "Direction"}}: <strong>{{.Plan.Direction}}</strong> &middot;
+    {{tr .Lang "计划哈希" "Plan hash"}}: <code class="mono">{{.Plan.PlanHash}}</code> &middot;
+    {{tr .Lang "可恢复性" "Recoverability"}}: <span class="rw-badge {{if eq .Plan.Recoverability "recoverable"}}ok{{else}}danger{{end}}">{{.Plan.Recoverability}}</span>
+  </div>
+
+  {{range .Plan.Warnings}}
+  <div class="rw-banner warn">{{.}}</div>
+  {{end}}
+
+  <div class="rw-grid-2">
+    <div>
+      <strong>{{tr .Lang "空间影响" "Storage impact"}}</strong>
+      <div class="rw-ledger-bar lg" style="margin-top:6px">
+        <div class="rw-seg-kept" style="width: {{pct .Plan.KeptBytes .Plan.DiskBytes}}%"></div>
+        <div class="rw-seg-reclaim" style="width: {{pct .Plan.ReclaimableBytes .Plan.DiskBytes}}%"></div>
+        <div class="rw-seg-other" style="width: {{pct .Plan.OtherBytes .Plan.DiskBytes}}%"></div>
+      </div>
+      <div class="rw-help mono" style="margin-top:6px">
+        {{tr .Lang "当前" "Current"}}={{bytes .Plan.DiskBytes}} &middot;
+        {{tr .Lang "保留" "Kept"}}={{bytes .Plan.KeptBytes}} &middot;
+        {{tr .Lang "预计回收" "Reclaim"}}={{bytes .Plan.ReclaimableBytes}}
+      </div>
+    </div>
+    <div>
+      <strong>{{tr .Lang "待删除引用统计" "Refs to delete"}} ({{len .Plan.DeleteRefs}})</strong>
+      <div class="rw-help mono" style="margin-top:6px">
+        branches={{index .Plan.DeleteCounts "branches"}} &middot;
+        tags={{index .Plan.DeleteCounts "tags"}} &middot;
+        pull={{index .Plan.DeleteCounts "pull"}} &middot;
+        other={{index .Plan.DeleteCounts "other"}}
+        {{if .Plan.RemoveWikiDir}} &middot; <strong>REMOVE .wiki.git</strong>{{end}}
+      </div>
+      {{if .Plan.ForgejoChanges}}
+      <div class="rw-help mono" style="margin-top:6px">Forgejo: {{join .Plan.ForgejoChanges "; "}}</div>
+      {{end}}
+    </div>
+  </div>
+
+  <details class="rw-tech" style="margin-top:10px">
+    <summary>{{tr .Lang "技术细节：目标 refspec 与不可恢复列表" "Technical details: target refspecs"}}</summary>
+    <pre class="rw-code">{{join .Plan.TargetRefspecs "\n"}}</pre>
+    {{if .Plan.IrrecoverableRefs}}
+    <pre class="rw-code">{{join .Plan.IrrecoverableRefs "\n"}}</pre>
+    {{end}}
+  </details>
+
+  <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/apply" style="margin-top:14px">
+    <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+    <input type="hidden" name="preset" value="{{.Plan.TargetPolicy.Preset}}">
+    <input type="hidden" name="customize" value="1">
+    <input type="hidden" name="branches" value="{{.Plan.TargetPolicy.Branches}}">
+    <input type="hidden" name="branches_include" value="{{join .Plan.TargetPolicy.BranchesInclude ","}}">
+    <input type="hidden" name="branches_exclude" value="{{join .Plan.TargetPolicy.BranchesExclude ","}}">
+    <input type="hidden" name="tags" value="{{.Plan.TargetPolicy.Tags}}">
+    <input type="hidden" name="tags_exclude" value="{{join .Plan.TargetPolicy.TagsExclude ","}}">
+    <input type="hidden" name="pull_refs" value="{{.Plan.TargetPolicy.PullRefs}}">
+    <input type="hidden" name="other_refs" value="{{.Plan.TargetPolicy.OtherRefs}}">
+    {{if .Plan.TargetPolicy.EnablePrune}}<input type="hidden" name="enable_prune" value="on">{{end}}
+    {{if .Plan.TargetPolicy.Wiki}}<input type="hidden" name="wiki" value="on">{{end}}
+    {{if .Plan.TargetPolicy.LFS}}<input type="hidden" name="lfs" value="on">{{end}}
+    <input type="hidden" name="mirror_interval" value="{{.Plan.TargetPolicy.MirrorInterval}}">
+    {{if .Plan.TargetPolicy.HasReleases}}<input type="hidden" name="has_releases" value="on">{{end}}
+    {{if .Plan.TargetPolicy.HasWiki}}<input type="hidden" name="has_wiki" value="on">{{end}}
+    {{if .Plan.TargetPolicy.HasIssues}}<input type="hidden" name="has_issues" value="on">{{end}}
+    {{if .Plan.TargetPolicy.HasProjects}}<input type="hidden" name="has_projects" value="on">{{end}}
+    {{if .Plan.TargetPolicy.HasPackages}}<input type="hidden" name="has_packages" value="on">{{end}}
+    <input type="hidden" name="on_upstream_delete" value="{{.Plan.TargetPolicy.OnUpstreamDelete}}">
+
+    {{if .Plan.RequireTypeName}}
+    <div class="rw-field">
+      <label>{{tr .Lang "包含上游已不存在或无法验证的引用：请输入仓库全名确认" "Irrecoverable deletion detected: type full repo name to confirm"}} (<code class="mono">{{.Mirror.FullName}}</code>)</label>
+      <input class="rw-input mono" type="text" name="confirm_repo" required placeholder="{{.Mirror.FullName}}">
+    </div>
+    {{end}}
+
+    <div class="rw-actions-row">
+      <button type="submit" class="rw-btn primary">{{tr .Lang "确认执行（不停 Forgejo，单仓静默后回收）" "Confirm & execute (zero Forgejo downtime)"}}</button>
+      <a class="rw-btn" href="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}">{{tr .Lang "取消" "Cancel"}}</a>
+    </div>
+  </form>
+</section>
+{{end}}
+
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <h2>{{tr .Lang "修改策略与配置（先预览再执行）" "Edit mirror policy (preview before applying)"}}</h2>
+  </div>
+  <div class="rw-panel-body">
+    <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/plan">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+
+      <div class="rw-field">
+        <label>{{tr .Lang "选择预设" "Select preset"}}</label>
+        <div class="rw-preset-list">
+          {{range .Presets}}
+          <label class="rw-preset-opt">
+            <input type="radio" name="preset" value="{{.ID}}" {{if eq .ID $.ActivePolicy.Preset}}checked{{end}}>
+            <div>
+              <div class="rw-preset-name">{{if eq $.Lang "en"}}{{.NameEN}}{{else}}{{.NameZH}}{{end}} <span class="mono" style="color:var(--rw-muted);font-weight:400">({{.ID}})</span></div>
+              <div class="rw-preset-desc">{{if eq $.Lang "en"}}{{.SummaryEN}}{{else}}{{.SummaryZH}}{{end}}</div>
+            </div>
+          </label>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="rw-field">
+        <label><input id="rw-customize-check" type="checkbox" name="customize" value="1" {{if eq .ActivePolicy.Preset "custom"}}checked{{end}}> {{tr .Lang "展开自定义精细项" "Customize fine-grained options"}}</label>
+      </div>
+
+      <div id="rw-custom-box" style="display:none" class="rw-panel">
+        <div class="rw-panel-body">
+          <div class="rw-grid-2">
+            <div class="rw-field">
+              <label>{{tr .Lang "分支范围" "Branches"}}</label>
+              <select name="branches" class="rw-select">
+                <option value="all" {{if eq .ActivePolicy.Branches "all"}}selected{{end}}>{{tr .Lang "全部分支" "All branches"}}</option>
+                <option value="default" {{if eq .ActivePolicy.Branches "default"}}selected{{end}}>{{tr .Lang "只要默认分支" "Default branch only"}}</option>
+                <option value="pattern" {{if eq .ActivePolicy.Branches "pattern"}}selected{{end}}>{{tr .Lang "按模式筛选" "Match patterns"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "排除分支模式" "Exclude branches"}}</label>
+              <input class="rw-input mono" name="branches_exclude" value="{{join .ActivePolicy.BranchesExclude ", "}}">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "包含分支模式" "Include branches"}}</label>
+              <input class="rw-input mono" name="branches_include" value="{{join .ActivePolicy.BranchesInclude ", "}}">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "标签" "Tags"}}</label>
+              <select name="tags" class="rw-select">
+                <option value="all" {{if eq .ActivePolicy.Tags "all"}}selected{{end}}>{{tr .Lang "全部标签" "All tags"}}</option>
+                <option value="none" {{if eq .ActivePolicy.Tags "none"}}selected{{end}}>{{tr .Lang "不要标签" "No tags"}}</option>
+                <option value="exclude" {{if eq .ActivePolicy.Tags "exclude"}}selected{{end}}>{{tr .Lang "排除指定模式" "Exclude patterns"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "排除标签模式" "Exclude tags"}}</label>
+              <input class="rw-input mono" name="tags_exclude" value="{{join .ActivePolicy.TagsExclude ", "}}">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "PR 历史" "PR history"}}</label>
+              <select name="pull_refs" class="rw-select">
+                <option value="exclude" {{if eq .ActivePolicy.PullRefs "exclude"}}selected{{end}}>{{tr .Lang "不要" "Exclude"}}</option>
+                <option value="include" {{if eq .ActivePolicy.PullRefs "include"}}selected{{end}}>{{tr .Lang "要" "Include"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "其他引用" "Other refs"}}</label>
+              <select name="other_refs" class="rw-select">
+                <option value="exclude" {{if eq .ActivePolicy.OtherRefs "exclude"}}selected{{end}}>{{tr .Lang "不要" "Exclude"}}</option>
+                <option value="include" {{if eq .ActivePolicy.OtherRefs "include"}}selected{{end}}>{{tr .Lang "要" "Include"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "同步间隔" "Sync interval"}}</label>
+              <input class="rw-input mono" name="mirror_interval" value="{{.ActivePolicy.MirrorInterval}}">
+            </div>
+          </div>
+          <div class="rw-actions-row">
+            <label><input type="checkbox" name="enable_prune" {{if .ActivePolicy.EnablePrune}}checked{{end}}> {{tr .Lang "删除跟随" "Prune"}}</label>
+            <label><input type="checkbox" name="wiki" {{if .ActivePolicy.Wiki}}checked{{end}}> Wiki</label>
+            <label><input type="checkbox" name="has_releases" {{if .ActivePolicy.HasReleases}}checked{{end}}> {{tr .Lang "Releases 页" "Releases tab"}}</label>
+            <label><input type="checkbox" name="has_issues" {{if .ActivePolicy.HasIssues}}checked{{end}}> Issues</label>
+            <label><input type="checkbox" name="has_projects" {{if .ActivePolicy.HasProjects}}checked{{end}}> Projects</label>
+            <label><input type="checkbox" name="has_packages" {{if .ActivePolicy.HasPackages}}checked{{end}}> Packages</label>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="rw-btn primary">{{tr .Lang "生成变更计划预览" "Preview change plan"}}</button>
+    </form>
+  </div>
+</section>
+
+<section class="rw-danger-zone">
+  <h3 style="margin:0 0 10px">{{tr .Lang "生命周期与危险操作" "Lifecycle & destructive actions"}}</h3>
+  <div class="rw-actions-row">
+    {{if .Mirror.Managed}}
+    <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/unmanage">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+      <button type="submit" class="rw-btn sm">{{tr .Lang "解除纳管（保留现有 refspec）" "Unmanage (keep refspecs)"}}</button>
+    </form>
+    {{end}}
+
+    <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/convert" class="rw-actions-row">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+      <input class="rw-input mono" style="width:210px" type="text" name="confirm_repo" placeholder="{{.Mirror.FullName}}" required>
+      <button type="submit" class="rw-btn sm">{{tr .Lang "冻结为普通仓库（不可逆）" "Freeze to regular repo"}}</button>
+    </form>
+
+    <form method="post" action="{{.BasePath}}/repo/{{pathEsc .Mirror.Owner}}/{{pathEsc .Mirror.Name}}/delete" class="rw-actions-row">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+      <input class="rw-input mono" style="width:210px" type="text" name="confirm_repo" placeholder="{{.Mirror.FullName}}" required>
+      <button type="submit" class="rw-btn sm danger">{{tr .Lang "彻底删除镜像" "Delete mirror"}}</button>
+    </form>
+  </div>
+</section>
+{{end}}

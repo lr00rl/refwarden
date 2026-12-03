@@ -1,0 +1,76 @@
+{{define "content"}}
+{{if .Selected}}
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <div>
+      <h1>{{tr .Lang "任务详情" "Job"}}: <span class="mono">{{.Selected.ID}}</span></h1>
+      <div class="rw-help mono">{{.Selected.Kind}} &middot; {{.Selected.Target}} &middot; actor={{.Selected.Actor}} &middot; {{.Selected.Summary}}</div>
+    </div>
+    <span class="rw-badge {{if eq .Selected.State "done"}}ok{{else if eq .Selected.State "failed"}}danger{{else}}warn{{end}}">{{.Selected.State}}</span>
+  </div>
+  <div class="rw-panel-body">
+    {{if .Selected.Error}}<div class="rw-banner err">{{.Selected.Error}}</div>{{end}}
+    <pre id="rw-job-log" class="rw-code"
+      {{if and (ne .Selected.State "done") (ne .Selected.State "failed") (ne .Selected.State "interrupted")}}data-stream="{{.BasePath}}/jobs/stream/{{.Selected.ID}}"{{end}}>{{join .Selected.Logs "\n"}}</pre>
+  </div>
+</section>
+{{end}}
+
+<section class="rw-panel">
+  <div class="rw-panel-head"><h2>{{tr .Lang "最近任务队列" "Recent jobs"}}</h2></div>
+  <div class="rw-table-wrap">
+    {{if eq (len .Jobs) 0}}
+    <div class="rw-panel-body"><p class="rw-help">{{tr .Lang "尚无任务记录。" "No jobs recorded yet."}}</p></div>
+    {{else}}
+    <table class="rw-table">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>{{tr .Lang "类型" "Kind"}}</th>
+          <th>{{tr .Lang "目标" "Target"}}</th>
+          <th>{{tr .Lang "状态" "State"}}</th>
+          <th class="rw-hide-mobile">{{tr .Lang "结果" "Summary"}}</th>
+          <th class="rw-num">{{tr .Lang "时间" "Created"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Jobs}}
+        <tr>
+          <td class="mono"><a href="{{$.BasePath}}/jobs?id={{.ID}}">{{.ID}}</a></td>
+          <td>{{.Kind}}</td>
+          <td class="mono">{{.Target}}</td>
+          <td><span class="rw-badge {{if eq .State "done"}}ok{{else if eq .State "failed"}}danger{{else}}warn{{end}}">{{.State}}</span></td>
+          <td class="rw-hide-mobile mono">{{if .Error}}{{.Error}}{{else}}{{.Summary}}{{end}}</td>
+          <td class="rw-num">{{relTime .CreatedAt $.Lang}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </div>
+</section>
+
+<section class="rw-panel">
+  <div class="rw-panel-head"><h2>{{tr .Lang "审计日志（最近 25 条）" "Audit log (latest 25)"}}</h2></div>
+  <div class="rw-table-wrap">
+    {{if eq (len .Audit) 0}}
+    <div class="rw-panel-body"><p class="rw-help">{{tr .Lang "暂无审计记录。" "No audit entries yet."}}</p></div>
+    {{else}}
+    <table class="rw-table">
+      <thead><tr><th>{{tr .Lang "时间" "Time"}}</th><th>{{tr .Lang "操作人" "Actor"}}</th><th>{{tr .Lang "动作" "Action"}}</th><th>{{tr .Lang "目标" "Target"}}</th><th class="rw-hide-mobile">{{tr .Lang "详情" "Detail"}}</th></tr></thead>
+      <tbody>
+        {{range .Audit}}
+        <tr>
+          <td class="mono">{{.Timestamp.Format "2006-01-02 15:04:05"}}</td>
+          <td class="mono">{{.Actor}}</td>
+          <td>{{.Action}}</td>
+          <td class="mono">{{.Target}}</td>
+          <td class="rw-hide-mobile mono">{{.Detail}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </div>
+</section>
+{{end}}

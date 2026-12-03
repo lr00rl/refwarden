@@ -1,0 +1,92 @@
+{{define "content"}}
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <h1>{{tr .Lang "整组织导入与持续订阅" "Organization imports & subscriptions"}}</h1>
+    <a class="rw-btn sm primary" href="{{.BasePath}}/new">+ {{tr .Lang "从新建页导入组织" "Import via New page"}}</a>
+  </div>
+  <div class="rw-table-wrap">
+    {{if eq (len .Subscriptions) 0}}
+    <div class="rw-panel-body">
+      <p class="rw-help">{{tr .Lang "还没有组织订阅。可以在下方新增，或运行 refwarden import-legacy 接管旧同步脚本。" "No subscriptions yet. Add one below or run refwarden import-legacy."}}</p>
+    </div>
+    {{else}}
+    <table class="rw-table">
+      <thead>
+        <tr>
+          <th>{{tr .Lang "来源组织" "Source"}}</th>
+          <th>{{tr .Lang "目标组织" "Target org"}}</th>
+          <th>{{tr .Lang "模式与预设" "Mode & preset"}}</th>
+          <th class="rw-hide-mobile">{{tr .Lang "上次结果" "Last run"}}</th>
+          <th>{{tr .Lang "操作" "Actions"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Subscriptions}}
+        <tr>
+          <td class="mono"><strong>{{.SourceOwner}}</strong></td>
+          <td class="mono">{{.TargetOrg}}</td>
+          <td>
+            <span class="rw-badge {{if eq .Mode "continuous"}}ok{{end}}">{{.Mode}} {{if eq .Mode "continuous"}}({{.ScheduleUTC}} UTC){{end}}</span>
+            <span class="rw-badge">{{presetName .Preset $.Lang}}</span>
+          </td>
+          <td class="rw-hide-mobile">
+            {{if .LastSummary}}<span class="mono">{{.LastSummary}}</span> ({{relTime .LastRunAt $.Lang}}){{else}}<span class="rw-help">{{tr $.Lang "尚未运行" "Never run"}}</span>{{end}}
+            {{if .LastError}}<div class="rw-help" style="color:var(--rw-danger)">{{.LastError}}</div>{{end}}
+          </td>
+          <td>
+            <div class="rw-actions-row">
+              <form method="post" action="{{$.BasePath}}/subscriptions/run">
+                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <button type="submit" class="rw-btn sm primary">{{tr $.Lang "立即同步" "Run now"}}</button>
+              </form>
+              <form method="post" action="{{$.BasePath}}/subscriptions/delete">
+                <input type="hidden" name="csrf_token" value="{{$.User.CSRFToken}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <button type="submit" class="rw-btn sm">{{tr $.Lang "移除订阅" "Remove"}}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </div>
+</section>
+
+<section class="rw-panel">
+  <div class="rw-panel-head"><h2>{{tr .Lang "新增订阅" "Add subscription"}}</h2></div>
+  <div class="rw-panel-body">
+    <form method="post" action="{{.BasePath}}/subscriptions/create">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+      <div class="rw-grid-2">
+        <div class="rw-field">
+          <label>{{tr .Lang "GitHub 组织或用户名" "GitHub org or username"}}</label>
+          <input class="rw-input mono" name="source_owner" required placeholder="LatticeNet">
+        </div>
+        <div class="rw-field">
+          <label>{{tr .Lang "目标 Forgejo 组织（不存在将自动建私有组织）" "Target Forgejo org"}}</label>
+          <input class="rw-input mono" name="target_org" placeholder="same as source">
+        </div>
+        <div class="rw-field">
+          <label>{{tr .Lang "预设" "Preset"}}</label>
+          <select name="preset" class="rw-select">
+            {{range .Presets}}
+            <option value="{{.ID}}" {{if eq .ID "own-backup"}}selected{{end}}>{{if eq $.Lang "en"}}{{.NameEN}}{{else}}{{.NameZH}}{{end}} ({{.ID}})</option>
+            {{end}}
+          </select>
+        </div>
+        <div class="rw-field">
+          <label>{{tr .Lang "模式" "Mode"}}</label>
+          <select name="mode" class="rw-select">
+            <option value="continuous">{{tr .Lang "持续订阅（每日发现新仓，绝不自动删旧仓）" "Continuous (daily discovery, never deletes)"}}</option>
+            <option value="once">{{tr .Lang "一次性" "One-shot"}}</option>
+          </select>
+        </div>
+      </div>
+      <button type="submit" class="rw-btn primary">{{tr .Lang "保存订阅" "Save subscription"}}</button>
+    </form>
+  </div>
+</section>
+{{end}}

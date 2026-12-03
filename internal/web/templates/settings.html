@@ -1,0 +1,61 @@
+{{define "content"}}
+<section class="rw-panel">
+  <div class="rw-panel-head"><h1>{{tr .Lang "实例设置与运行诊断" "Instance settings & diagnostics"}}</h1></div>
+  <div class="rw-panel-body">
+    <dl class="rw-kv">
+      <dt>Refwarden</dt>
+      <dd class="mono">{{.Version}}</dd>
+      <dt>Forgejo</dt>
+      <dd class="mono">
+        {{if .ForgejoError}}<span class="rw-badge danger">{{.ForgejoError}}</span>{{else}}<span class="rw-badge ok">{{.ForgejoVersion}}</span> ({{.Cfg.Forgejo.RootURL}}){{end}}
+      </dd>
+      <dt>{{tr .Lang "仓库目录" "Repository root"}}</dt>
+      <dd class="mono">{{.Cfg.Forgejo.RepoRoot}}</dd>
+      <dt>{{tr .Lang "默认预设 / 未纳管策略" "Default preset / Unmanaged"}}</dt>
+      <dd class="mono">{{.Cfg.Defaults.Preset}} / {{.Cfg.Defaults.AdoptUnmanaged}}</dd>
+      <dt>{{tr .Lang "允许的管理员账号" "Allowed users"}}</dt>
+      <dd class="mono">{{join .Cfg.Auth.AllowedUsers ", "}} (require_site_admin={{.Cfg.RequireAdmin}})</dd>
+      <dt>{{tr .Lang "每晚维护 / 禁窗" "Nightly / Blackout"}}</dt>
+      <dd class="mono">{{.Cfg.Maintenance.Nightly}} &middot; {{join .Cfg.Maintenance.Blackout "; "}}</dd>
+      <dt>{{tr .Lang "磁盘下限 / 整理阈值" "Disk floor / Pack threshold"}}</dt>
+      <dd class="mono">{{.Cfg.Maintenance.MinFreeDisk}} &middot; {{.Cfg.Maintenance.RepackWhenPacksOver}} packs &middot; grace={{.Cfg.Maintenance.ReclaimGrace}}</dd>
+    </dl>
+  </div>
+</section>
+
+<section class="rw-panel">
+  <div class="rw-panel-head"><h2>{{tr .Lang "凭据状态（仅显示是否存在，永不显示密钥内容）" "Credential status (presence only, never values)"}}</h2></div>
+  <div class="rw-table-wrap">
+    <table class="rw-table">
+      <thead><tr><th>{{tr .Lang "凭据名" "Credential"}}</th><th>{{tr .Lang "作用域" "Scope"}}</th><th>{{tr .Lang "状态" "Status"}}</th></tr></thead>
+      <tbody>
+        {{range .Creds}}
+        <tr>
+          <td class="mono">{{.Name}}</td>
+          <td>{{.Owner}}</td>
+          <td>{{if .Present}}<span class="rw-badge ok">{{tr $.Lang "已加载" "Loaded"}}</span>{{else}}<span class="rw-badge danger">{{tr $.Lang "缺失" "Missing"}}</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="rw-panel">
+  <div class="rw-panel-head"><h2>{{tr .Lang "内置预设参考" "Built-in presets"}}</h2></div>
+  <div class="rw-table-wrap">
+    <table class="rw-table">
+      <thead><tr><th>ID</th><th>{{tr .Lang "名称" "Name"}}</th><th>{{tr .Lang "说明" "Summary"}}</th></tr></thead>
+      <tbody>
+        {{range .Presets}}
+        <tr>
+          <td class="mono">{{.ID}}</td>
+          <td><strong>{{if eq $.Lang "en"}}{{.NameEN}}{{else}}{{.NameZH}}{{end}}</strong></td>
+          <td>{{if eq $.Lang "en"}}{{.SummaryEN}}{{else}}{{.SummaryZH}}{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</section>
+{{end}}

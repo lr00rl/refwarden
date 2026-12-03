@@ -1,0 +1,22 @@
+#!/bin/sh
+# refwarden-git: ultra-minimal [git] PATH shim for Forgejo.
+# Fast path: any invocation without both "clone" and "--mirror" execs real git directly.
+# Mirror clones are handed to `refwarden git-shim`, which checks for an active intent file
+# and falls back transparently to real git on any mismatch or error.
+GIT=/usr/bin/git
+RW=/usr/local/bin/refwarden
+
+has_clone=0
+has_mirror=0
+for arg in "$@"; do
+  case "$arg" in
+    clone) has_clone=1 ;;
+    --mirror) has_mirror=1 ;;
+    --) break ;;
+  esac
+done
+
+if [ "$has_clone" -eq 1 ] && [ "$has_mirror" -eq 1 ] && [ -x "$RW" ]; then
+  exec "$RW" git-shim "$@"
+fi
+exec "$GIT" "$@"

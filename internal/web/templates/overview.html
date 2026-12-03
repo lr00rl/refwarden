@@ -1,0 +1,136 @@
+{{define "content"}}
+<section class="rw-disk-strip" aria-label="Storage">
+  <div class="rw-disk-row">
+    <div class="rw-disk-title">{{tr .Lang "数据盘与镜像账本" "Data disk and mirror ledger"}}</div>
+    <div class="rw-disk-nums">
+      {{bytes .DiskUsed}} / {{bytes .DiskTotal}} ({{.DiskFreePct}}% {{tr .Lang "可用" "free"}})
+      &middot; {{tr .Lang "镜像合计" "Mirrors"}} {{bytes .TotalMirrorBytes}}
+      {{if gt .TotalReclaimable 0}}&middot; <strong class="warn-num">{{tr .Lang "预计可回收" "Reclaimable"}} {{bytes .TotalReclaimable}}</strong>{{end}}
+    </div>
+  </div>
+  <div class="rw-ledger-bar lg" role="img" aria-label="Disk usage">
+    <div class="rw-seg-kept" style="width: {{pct .DiskUsed .DiskTotal}}%"></div>
+    {{if gt .TotalReclaimable 0}}
+    <div class="rw-seg-reclaim" style="width: {{pct .TotalReclaimable .DiskTotal}}%"></div>
+    {{end}}
+  </div>
+  <div class="rw-stats">
+    <span>{{tr .Lang "镜像总数" "Mirrors"}} <strong>{{.TotalMirrors}}</strong></span>
+    <span>{{tr .Lang "已纳管" "Managed"}} <strong>{{.ManagedCount}}</strong></span>
+    <span>{{tr .Lang "未纳管" "Unmanaged"}} <strong class="{{if gt .UnmanagedCount 0}}warn-num{{end}}">{{.UnmanagedCount}}</strong></span>
+    <span>{{tr .Lang "漂移" "Drifted"}} <strong class="{{if gt .DriftedCount 0}}warn-num{{end}}">{{.DriftedCount}}</strong></span>
+    <span>{{tr .Lang "同步过期" "Stale"}} <strong class="{{if gt .StaleCount 0}}warn-num{{end}}">{{.StaleCount}}</strong></span>
+    <span>{{tr .Lang "已暂停" "Paused"}} <strong>{{.PausedCount}}</strong></span>
+  </div>
+</section>
+
+{{if gt .UnmanagedCount 0}}
+<section class="rw-attention">
+  <div>
+    <strong>{{tr .Lang "待处理：发现未纳管镜像" "Action needed: unmanaged mirrors"}} ({{.UnmanagedCount}})</strong>
+    <div class="rw-help">{{tr .Lang "这些镜像还没有 [refwarden] 策略，其中不少仍带着上游 PR 引用。可批量套用精简预设，含不可恢复引用的仓库会自动跳过并留待单独确认。" "These mirrors have no [refwarden] policy yet. Bulk-adopt applies a preset safely and skips any repo with irrecoverable refs."}}</div>
+  </div>
+  <form method="post" action="{{.BasePath}}/adopt" class="rw-actions-row">
+    <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+    <select name="org" class="rw-select" style="width:auto">
+      <option value="">{{tr .Lang "全部组织" "All orgs"}}</option>
+      {{range .Orgs}}<option value="{{.}}">{{.}}</option>{{end}}
+    </select>
+    <select name="preset" class="rw-select" style="width:auto">
+      {{range .Presets}}
+      <option value="{{.ID}}" {{if eq .ID $.DefaultPreset}}selected{{end}}>{{if eq $.Lang "en"}}{{.NameEN}}{{else}}{{.NameZH}}{{end}} ({{.ID}})</option>
+      {{end}}
+    </select>
+    <button type="submit" class="rw-btn primary">{{tr .Lang "批量纳管并回收" "Bulk adopt & reclaim"}}</button>
+  </form>
+</section>
+{{end}}
+
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <h2>{{tr .Lang "镜像仓库列表" "Mirrored repositories"}} ({{len .Mirrors}})</h2>
+    <form method="get" action="{{.BasePath}}/" class="rw-toolbar">
+      <input type="search" name="q" value="{{.Query}}" placeholder="{{tr .Lang "筛选名称" "Filter name"}}">
+      <select name="org">
+        <option value="">{{tr .Lang "全部组织" "All orgs"}}</option>
+        {{range .Orgs}}<option value="{{.}}" {{if eq . $.OrgFilter}}selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      <select name="state">
+        <option value="">{{tr .Lang "全部状态" "All states"}}</option>
+        <option value="unmanaged" {{if eq .StateFilter "unmanaged"}}selected{{end}}>{{tr .Lang "未纳管" "Unmanaged"}}</option>
+        <option value="managed" {{if eq .StateFilter "managed"}}selected{{end}}>{{tr .Lang "已纳管" "Managed"}}</option>
+        <option value="drifted" {{if eq .StateFilter "drifted"}}selected{{end}}>{{tr .Lang "配置漂移" "Drifted"}}</option>
+        <option value="stale" {{if eq .StateFilter "stale"}}selected{{end}}>{{tr .Lang "同步过期" "Stale"}}</option>
+        <option value="paused" {{if eq .StateFilter "paused"}}selected{{end}}>{{tr .Lang "已暂停" "Paused"}}</option>
+      </select>
+      <select name="sort">
+        <option value="reclaimable" {{if eq .SortBy "reclaimable"}}selected{{end}}>{{tr .Lang "按可回收排序" "Sort: reclaimable"}}</option>
+        <option value="size" {{if eq .SortBy "size"}}selected{{end}}>{{tr .Lang "按体积排序" "Sort: size"}}</option>
+        <option value="packs" {{if eq .SortBy "packs"}}selected{{end}}>{{tr .Lang "按包数排序" "Sort: packs"}}</option>
+        <option value="name" {{if eq .SortBy "name"}}selected{{end}}>{{tr .Lang "按名称排序" "Sort: name"}}</option>
+      </select>
+      <button type="submit" class="rw-btn sm">{{tr .Lang "筛选" "Apply"}}</button>
+      <a class="rw-btn primary sm" href="{{.BasePath}}/new">+ {{tr .Lang "新建镜像" "New mirror"}}</a>
+    </form>
+  </div>
+  <div class="rw-table-wrap">
+    {{if eq (len .Mirrors) 0}}
+    <div class="rw-panel-body">
+      <p class="rw-help">{{tr .Lang "当前筛选条件下没有镜像仓库。" "No mirrors match the current filter."}}</p>
+    </div>
+    {{else}}
+    <table class="rw-table">
+      <thead>
+        <tr>
+          <th>{{tr .Lang "仓库" "Repository"}}</th>
+          <th class="rw-hide-mobile">{{tr .Lang "预设与状态" "Preset & state"}}</th>
+          <th class="rw-num">{{tr .Lang "实占" "Disk"}}</th>
+          <th style="min-width:190px">{{tr .Lang "引用账本" "Ref ledger"}}</th>
+          <th class="rw-hide-mobile rw-num">{{tr .Lang "上次同步" "Last sync"}}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Mirrors}}
+        <tr>
+          <td>
+            <a href="{{$.BasePath}}/repo/{{pathEsc .Owner}}/{{pathEsc .Name}}"><strong>{{.FullName}}</strong></a>
+            {{if .Paused}}<span class="rw-badge warn">{{tr $.Lang "暂停" "paused"}}</span>{{end}}
+            {{if .Drifted}}<span class="rw-badge danger">{{tr $.Lang "漂移" "drifted"}}</span>{{end}}
+            {{if .Stale}}<span class="rw-badge warn">{{tr $.Lang "过期" "stale"}}</span>{{end}}
+            {{if gt .PackCount 20}}<span class="rw-badge warn">{{.PackCount}} packs</span>{{end}}
+          </td>
+          <td class="rw-hide-mobile">
+            {{if .Managed}}
+              <span class="rw-badge ok">{{presetName .Preset $.Lang}}</span>
+            {{else}}
+              <span class="rw-badge">{{tr $.Lang "未纳管" "Unmanaged"}}</span>
+            {{end}}
+          </td>
+          <td class="rw-num">{{bytes .DiskBytes}}</td>
+          <td>
+            {{if .Ledger}}
+              <div class="rw-ledger-bar" title="kept={{bytes .Ledger.KeptBytes}} reclaim={{bytes .Ledger.ReclaimableBytes}} other={{bytes .Ledger.OtherBytes}}">
+                <div class="rw-seg-kept" style="width: {{pct .Ledger.KeptBytes .Ledger.DiskBytes}}%"></div>
+                <div class="rw-seg-reclaim" style="width: {{pct .Ledger.ReclaimableBytes .Ledger.DiskBytes}}%"></div>
+                <div class="rw-seg-other" style="width: {{pct .Ledger.OtherBytes .Ledger.DiskBytes}}%"></div>
+              </div>
+              <div class="rw-help">
+                {{if gt .Ledger.ReclaimableBytes 0}}
+                  {{tr $.Lang "可回收" "Reclaim"}} <strong>{{bytes .Ledger.ReclaimableBytes}}</strong> ({{.Ledger.OutOfPolicyRefs}} refs)
+                {{else}}
+                  {{tr $.Lang "保留" "Kept"}} {{bytes .Ledger.KeptBytes}}
+                {{end}}
+              </div>
+            {{else}}
+              <span class="rw-help">{{tr $.Lang "尚未估算 · 点进详情可刷新" "Not estimated yet"}}</span>
+            {{end}}
+          </td>
+          <td class="rw-hide-mobile rw-num">{{relTime .MirrorUpdated $.Lang}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{end}}
+  </div>
+</section>
+{{end}}

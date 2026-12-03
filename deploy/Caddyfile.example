@@ -1,0 +1,20 @@
+git.example.org {
+	encode zstd gzip
+
+	redir /_mirror /_mirror/ 308
+
+	handle /_mirror/* {
+		forward_auth 127.0.0.1:3000 {
+			uri /user/stopwatches
+			@denied status 3xx 4xx 5xx
+			handle_response @denied {
+				redir * /user/login?redirect_to={http.request.uri.path} 303
+			}
+		}
+		reverse_proxy unix//run/refwarden/http.sock
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

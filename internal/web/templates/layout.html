@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="{{if eq .Lang "en"}}en{{else}}zh-CN{{end}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{tr .Lang "镜像控制台 · Refwarden" "Mirror Console · Refwarden"}}</title>
+  <link rel="stylesheet" href="/assets/css/theme-forgejo-auto.css">
+  <link rel="stylesheet" href="{{.BasePath}}/static/app.css">
+</head>
+<body data-base="{{.BasePath}}">
+  <header class="rw-topbar">
+    <div class="rw-topbar-inner">
+      <div class="rw-brand">
+        <a class="rw-brand-back" href="/">&larr; Forgejo</a>
+        <span>Refwarden</span>
+      </div>
+      {{if .User}}
+      <nav class="rw-nav" aria-label="Refwarden">
+        <a href="{{.BasePath}}/" class="{{if eq .ActiveNav "overview"}}active{{end}}">{{tr .Lang "概览" "Overview"}}</a>
+        <a href="{{.BasePath}}/new" class="{{if eq .ActiveNav "new"}}active{{end}}">{{tr .Lang "新建" "New"}}</a>
+        <a href="{{.BasePath}}/subscriptions" class="{{if eq .ActiveNav "subscriptions"}}active{{end}}">{{tr .Lang "订阅" "Subscriptions"}}</a>
+        <a href="{{.BasePath}}/jobs" class="{{if eq .ActiveNav "jobs"}}active{{end}}">{{tr .Lang "任务" "Jobs"}}</a>
+        <a href="{{.BasePath}}/settings" class="{{if eq .ActiveNav "settings"}}active{{end}}">{{tr .Lang "设置" "Settings"}}</a>
+      </nav>
+      <div class="rw-top-right">
+        <form class="rw-search-mini" method="get" action="{{.BasePath}}/">
+          <input type="search" name="q" placeholder="{{tr .Lang "搜索 owner/name" "Search owner/name"}}">
+        </form>
+        <a class="rw-btn sm" href="{{.BasePath}}/lang?set={{if eq .Lang "en"}}zh{{else}}en{{end}}&next={{.BasePath}}/">{{if eq .Lang "en"}}中文{{else}}EN{{end}}</a>
+        <span class="rw-user">{{.User.Username}}</span>
+      </div>
+      {{end}}
+    </div>
+  </header>
+
+  <main class="rw-container">
+    {{if .Paused}}
+    <div class="rw-banner warn">{{tr .Lang "Refwarden 当前处于备份暂停状态，新建和整理任务已暂缓。" "Refwarden is currently paused for backup. Heavy operations are deferred."}}</div>
+    {{end}}
+    {{if .Flash}}
+    <div class="rw-banner {{.FlashKind}}">{{.Flash}}</div>
+    {{end}}
+    {{template "content" .}}
+  </main>
+
+  <script src="{{.BasePath}}/static/app.js"></script>
+</body>
+</html>

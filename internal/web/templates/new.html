@@ -1,0 +1,181 @@
+{{define "content"}}
+<section class="rw-panel">
+  <div class="rw-panel-head">
+    <h1>{{tr .Lang "新建轻量镜像或导入整个组织" "Create lean mirror or import organization"}}</h1>
+  </div>
+  <div class="rw-panel-body">
+    <form method="post" action="{{.BasePath}}/new/create">
+      <input type="hidden" name="csrf_token" value="{{.User.CSRFToken}}">
+
+      <div class="rw-field">
+        <label for="rw-source-input">{{tr .Lang "1. 来源地址（单仓或整个 GitHub 组织）" "1. Source (single repository or GitHub organization)"}}</label>
+        <input id="rw-source-input" class="rw-input mono" type="text" name="source" value="{{.SourceInput}}" required
+               placeholder="https://github.com/QuantumNous/new-api  或  https://github.com/LatticeNet">
+        <div class="rw-help">{{tr .Lang "支持完整 GitHub 仓库 URL、owner/repo、GitHub 组织地址，或任意 https Git 地址。粘贴后自动识别类型并估算大小。" "Accepts a GitHub repo URL, owner/repo, GitHub org URL, or any https git URL. Automatically detects single repo vs organization."}}</div>
+      </div>
+
+      <div id="rw-inspect-result" class="rw-banner" style="display:none"></div>
+
+      <div class="rw-grid-2">
+        <div class="rw-field">
+          <label for="rw-target-org">{{tr .Lang "2. 目标 Forgejo 组织" "2. Target Forgejo organization"}}</label>
+          <select id="rw-target-org" name="target_org" class="rw-select">
+            {{range .Orgs}}
+            <option value="{{.Username}}" {{if eq .Username "backup-repos"}}selected{{end}}>{{.Username}}</option>
+            {{end}}
+          </select>
+          <input type="text" name="new_org" class="rw-input" style="margin-top:6px" placeholder="{{tr .Lang "或输入要新建的私有组织名（留空用上面选择的）" "Or enter a new private org name (optional)"}}">
+        </div>
+
+        <div id="rw-repo-fields">
+          <div class="rw-field">
+            <label for="rw-repo-name">{{tr .Lang "仓库名（留空跟随上游）" "Repository name (optional)"}}</label>
+            <input id="rw-repo-name" class="rw-input mono" type="text" name="repo_name" placeholder="auto">
+          </div>
+        </div>
+      </div>
+
+      <div id="rw-org-fields" style="display:none" class="rw-panel">
+        <div class="rw-panel-head"><h3>{{tr .Lang "整组织导入选项" "Organization import options"}}</h3></div>
+        <div class="rw-panel-body">
+          <div class="rw-grid-2">
+            <div class="rw-field">
+              <label>{{tr .Lang "导入方式" "Import mode"}}</label>
+              <select name="org_mode" class="rw-select">
+                <option value="once">{{tr .Lang "一次性导入（仅执行这一次）" "One-shot import"}}</option>
+                <option value="continuous">{{tr .Lang "持续订阅（每天 01:30 UTC 自动发现新仓）" "Continuous subscription (daily 01:30 UTC)"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "可见性筛选" "Source visibility"}}</label>
+              <select name="visibility" class="rw-select">
+                <option value="all">{{tr .Lang "公开与私有全部" "All"}}</option>
+                <option value="public">{{tr .Lang "仅公开仓库" "Public only"}}</option>
+                <option value="private">{{tr .Lang "仅私有仓库" "Private only"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "名称包含模式（逗号或换行分隔）" "Name include globs"}}</label>
+              <input class="rw-input mono" type="text" name="name_include" placeholder="*">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "名称排除模式" "Name exclude globs"}}</label>
+              <input class="rw-input mono" type="text" name="name_exclude" placeholder="test-*, sandbox-*">
+            </div>
+          </div>
+          <div class="rw-actions-row">
+            <label><input type="checkbox" name="include_forks"> {{tr .Lang "包含 fork 仓库" "Include forks"}}</label>
+            <label><input type="checkbox" name="include_archived" checked> {{tr .Lang "包含已归档仓库" "Include archived"}}</label>
+            <label>{{tr .Lang "重名处理" "Name conflict"}}:
+              <select name="on_name_conflict" class="rw-select" style="width:auto;display:inline-block">
+                <option value="conflict">{{tr .Lang "跳过并标记冲突" "Skip & report conflict"}}</option>
+                <option value="prefix">{{tr .Lang "加来源前缀" "Prefix with source owner"}}</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="rw-field">
+        <label>{{tr .Lang "可见性" "Visibility"}}</label>
+        <div class="rw-actions-row">
+          <label><input type="radio" name="private" value="true" checked> {{tr .Lang "私有（推荐，避免镜像站意外公开）" "Private (recommended)"}}</label>
+          <label><input type="radio" name="private" value="false"> {{tr .Lang "公开（本站开启登录后可见）" "Public"}}</label>
+        </div>
+      </div>
+
+      <div class="rw-field">
+        <label>{{tr .Lang "3. 选择同步模板（决定保留哪些 Git 引用）" "3. Choose mirror preset (which git refs to keep)"}}</label>
+        <div class="rw-preset-list">
+          {{range .Presets}}
+          <label class="rw-preset-opt">
+            <input type="radio" name="preset" value="{{.ID}}" {{if eq .ID $.DefaultPreset}}checked{{end}}>
+            <div>
+              <div class="rw-preset-name">
+                {{if eq $.Lang "en"}}{{.NameEN}}{{else}}{{.NameZH}}{{end}}
+                <span class="mono" style="color:var(--rw-muted);font-weight:400">({{.ID}})</span>
+                {{if .IsDefault}}<span class="rw-badge ok">{{tr $.Lang "默认推荐" "Default"}}</span>{{end}}
+              </div>
+              <div class="rw-preset-desc">{{if eq $.Lang "en"}}{{.SummaryEN}} — {{.BestForEN}}{{else}}{{.SummaryZH}}。适用：{{.BestForZH}}{{end}}</div>
+            </div>
+          </label>
+          {{end}}
+        </div>
+      </div>
+
+      <div class="rw-field">
+        <label><input id="rw-customize-check" type="checkbox" name="customize" value="1"> {{tr .Lang "高级自定义（在上面模板基础上微调每一项）" "Customize individual options"}}</label>
+      </div>
+
+      <div id="rw-custom-box" style="display:none" class="rw-panel">
+        <div class="rw-panel-head"><h3>{{tr .Lang "精细选项配置" "Fine-grained mirror options"}}</h3></div>
+        <div class="rw-panel-body">
+          <div class="rw-grid-2">
+            <div class="rw-field">
+              <label>{{tr .Lang "分支范围" "Branches"}}</label>
+              <select name="branches" class="rw-select">
+                <option value="all">{{tr .Lang "全部分支" "All branches"}}</option>
+                <option value="default">{{tr .Lang "只要默认分支" "Default branch only"}}</option>
+                <option value="pattern">{{tr .Lang "按模式筛选（默认分支始终保留）" "Match patterns (+ default)"}}</option>
+              </select>
+              <details class="rw-tech"><summary>{{tr .Lang "技术细节" "Technical details"}}</summary>{{tr .Lang "控制 remote.origin.fetch 的 refs/heads/* 规则；所选分支保留完整提交历史（非浅克隆）。" "Compiles positive refs/heads/* fetch refspecs; full history is kept for selected branches."}}</details>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "排除这些分支（逗号或换行分隔）" "Exclude branches"}}</label>
+              <input class="rw-input mono" name="branches_exclude" value="dependabot/*, renovate/*, gh-readonly-queue/*">
+              <div class="rw-help">{{tr .Lang "机器人和合并队列分支通常只让列表变乱。" "Keeps branch lists clean by excluding bot branches."}}</div>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "包含分支模式（仅 branches=pattern 时有效）" "Include branch patterns"}}</label>
+              <input class="rw-input mono" name="branches_include" placeholder="release/*, stable/*">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "标签" "Tags"}}</label>
+              <select name="tags" class="rw-select">
+                <option value="all">{{tr .Lang "全部标签" "All tags"}}</option>
+                <option value="none">{{tr .Lang "不要标签" "No tags"}}</option>
+                <option value="exclude">{{tr .Lang "全部，但排除下方模式" "All except excluded patterns"}}</option>
+              </select>
+              <div class="rw-help">{{tr .Lang "Forgejo 同步固定带 --tags，因此无法只做标签白名单，只支持全拉、不拉或排除指定前缀。" "Forgejo sync always passes --tags, so tag filtering supports all, none, or negative exclusions."}}</div>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "排除标签模式" "Exclude tag patterns"}}</label>
+              <input class="rw-input mono" name="tags_exclude" placeholder="nightly-*, ci-*">
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "PR 历史（refs/pull/*）" "Pull-request history"}}</label>
+              <select name="pull_refs" class="rw-select">
+                <option value="exclude">{{tr .Lang "不要（默认，通常可省 70%-94% 空间）" "Exclude (default; saves 70-94% on squash repos)"}}</option>
+                <option value="include">{{tr .Lang "保留上游全部 PR 引用" "Include all PR refs"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "其他少见引用（notes / Gerrit changes）" "Other refs"}}</label>
+              <select name="other_refs" class="rw-select">
+                <option value="exclude">{{tr .Lang "不要（默认）" "Exclude (default)"}}</option>
+                <option value="include">{{tr .Lang "全部保留（+refs/*:refs/*）" "Include all"}}</option>
+              </select>
+            </div>
+            <div class="rw-field">
+              <label>{{tr .Lang "同步间隔" "Sync interval"}}</label>
+              <input class="rw-input mono" name="mirror_interval" value="8h" placeholder="8h, 2h, 24h, 0s">
+              <div class="rw-help">{{tr .Lang "0s 表示暂停自动同步；最小间隔由 Forgejo 决定（默认 10m）。" "0s pauses scheduled sync; minimum is Forgejo's MIN_INTERVAL (default 10m)."}}</div>
+            </div>
+          </div>
+          <div class="rw-actions-row" style="margin-top:6px">
+            <label><input type="checkbox" name="enable_prune" checked> {{tr .Lang "删除跟随（上游删分支时这里也删）" "Prune deleted upstream refs"}}</label>
+            <label><input type="checkbox" name="wiki"> {{tr .Lang "镜像 Wiki" "Mirror Wiki"}}</label>
+            <label><input type="checkbox" name="lfs"> {{tr .Lang "镜像 LFS 大文件" "Mirror LFS"}}</label>
+            <label><input type="checkbox" name="has_releases" checked> {{tr .Lang "显示 Releases 标签页" "Show Releases tab"}}</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="rw-actions-row">
+        <button type="submit" class="rw-btn primary">{{tr .Lang "创建并开始同步" "Create & start sync"}}</button>
+        <a class="rw-btn" href="{{.BasePath}}/">{{tr .Lang "取消" "Cancel"}}</a>
+      </div>
+    </form>
+  </div>
+</section>
+{{end}}
