@@ -154,7 +154,14 @@
 
     {{if .Plan.RequireTypeName}}
     <div class="rw-field">
-      <label>{{tr .Lang "包含上游已不存在或无法验证的引用：请输入仓库全名确认" "Irrecoverable deletion detected: type full repo name to confirm"}} (<code class="mono">{{.Mirror.FullName}}</code>)</label>
+      <label>
+        {{if .Plan.RemoveWikiDir}}
+          {{tr .Lang "本次操作将删除本地 .wiki.git（或含不可恢复引用）：请输入仓库全名确认" "This change removes the local .wiki.git (or irrecoverable refs): type full repo name to confirm"}}
+        {{else}}
+          {{tr .Lang "包含上游已不存在或无法验证的引用：请输入仓库全名确认" "Irrecoverable deletion detected: type full repo name to confirm"}}
+        {{end}}
+        (<code class="mono">{{.Mirror.FullName}}</code>)
+      </label>
       <input class="rw-input mono" type="text" name="confirm_repo" required placeholder="{{.Mirror.FullName}}">
     </div>
     {{end}}
