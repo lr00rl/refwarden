@@ -154,8 +154,9 @@ func NewServer(cfg *config.Config, eng *engine.Engine, queue *jobs.Queue, authMg
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Security headers on every response.
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
+	// Security headers on every response. Keep script-src strictly 'self' (zero inline scripts);
+	// style-src-attr 'unsafe-inline' allows dynamic percentage widths on ref-ledger segments without opening style tags.
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "same-origin")
