@@ -489,4 +489,6 @@ pre.rw-code {
   .rw-search-mini { display: none; }
   .rw-hide-mobile { display: none; }
   .rw-container { padding: 14px 12px 36px; }
+  .rw-topbar-inner { padding: 8px 12px; gap: 8px 12px; }
+  .rw-nav { order: 3; flex: 1 0 100%; border-top: 1px solid var(--rw-border-soft); padding-top: 6px; }
 }
