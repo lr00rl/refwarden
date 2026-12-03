@@ -236,12 +236,14 @@ func DiskUsage(path string) (totalBytes, availBytes int64, freePct int, err erro
 	return int64(total), int64(avail), pct, nil
 }
 
-// DiskUsageForRefs computes exact on-disk packed/loose bytes of objects reachable from includeRefs
-// and NOT reachable from excludeRefs using `git rev-list --objects --disk-usage --stdin`.
+// DiskUsageForRefs computes on-disk bytes of objects reachable from includeRefs and NOT excludeRefs.
+// It uses a bounded timeout so giant commit graphs (e.g. rust-lang/rust on 1 GB RAM) never thrash swap.
 func (r *Runner) DiskUsageForRefs(ctx context.Context, repoDir string, includeRefs, excludeRefs []string) (int64, error) {
 	if len(includeRefs) == 0 {
 		return 0, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
 	var stdin bytes.Buffer
 	for _, ref := range includeRefs {
 		stdin.WriteString(ref)

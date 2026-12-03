@@ -13,8 +13,11 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -208,6 +211,12 @@ func cmdServe(args []string) error {
 		if err := os.Chmod(sock, 0o660); err != nil {
 			log.Printf("warn: chmod socket %s: %v", sock, err)
 		}
+		if grp, err := user.LookupGroup("refwarden-web"); err == nil {
+			if gid, err := strconv.Atoi(grp.Gid); err == nil {
+				_ = os.Chown(sock, -1, gid)
+				_ = os.Chown(filepath.Dir(sock), -1, gid)
+			}
+		}
 		log.Printf("refwarden %s listening on unix %s (base_path=%s)", version, sock, cfg.Listen.BasePath)
 	}
 
@@ -244,6 +253,8 @@ func runScheduler(ctx context.Context, cfg *config.Config, eng *engine.Engine, q
 
 	lastNightlyDay := ""
 	lastSubRun := map[string]string{}
+	var skippedMu sync.Mutex
+	skippedAuto := map[string]time.Time{}
 
 	for {
 		select {
@@ -269,14 +280,30 @@ func runScheduler(ctx context.Context, cfg *config.Config, eng *engine.Engine, q
 				if err != nil || sum.Managed {
 					continue
 				}
+				key := sum.Owner + "/" + sum.Name
+				skippedMu.Lock()
+				t, ok := skippedAuto[key]
+				skippedMu.Unlock()
+				if ok && time.Since(t) < 24*time.Hour {
+					continue
+				}
 				owner, name := sum.Owner, sum.Name
-				_, _ = queue.Enqueue("adopt", owner+"/"+name, "refwarden-auto", func(jctx context.Context, j *store.Job, logf func(string)) error {
+				_, _ = queue.Enqueue("adopt", key, "refwarden-auto", func(jctx context.Context, j *store.Job, logf func(string)) error {
+					if repoDir, err := eng.Git.RepoPath(owner, name); err == nil {
+						if p, _ := eng.Git.ReadPolicy(jctx, repoDir); p != nil && p.Managed {
+							j.Summary = "already managed"
+							return nil
+						}
+					}
 					plan, err := eng.BuildPlan(jctx, owner, name, pol)
 					if err != nil {
 						return err
 					}
 					if plan.RequireTypeName {
-						j.Summary = "skipped auto-adopt (irrecoverable refs present)"
+						skippedMu.Lock()
+						skippedAuto[key] = time.Now()
+						skippedMu.Unlock()
+						j.Summary = "skipped auto-adopt (irrecoverable refs or wiki present)"
 						return nil
 					}
 					return eng.ApplyPlan(jctx, plan, "refwarden-auto", j, logf)
@@ -367,12 +394,42 @@ func splitOwnerRepo(s string) (string, string, error) {
 	return o, n, nil
 }
 
+// parseFlexibleFlags lets users place flags either before or after positional arguments
+// (e.g. `refwarden plan owner/repo --preset code-lean` or `refwarden plan --preset code-lean owner/repo`).
+func parseFlexibleFlags(fs *flag.FlagSet, args []string) error {
+	var flagArgs, posArgs []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			posArgs = append(posArgs, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && a != "-" {
+			flagArgs = append(flagArgs, a)
+			if !strings.Contains(a, "=") {
+				name := strings.TrimLeft(a, "-")
+				if f := fs.Lookup(name); f != nil {
+					if bf, ok := f.Value.(interface{ IsBoolFlag() bool }); !ok || !bf.IsBoolFlag() {
+						if i+1 < len(args) {
+							i++
+							flagArgs = append(flagArgs, args[i])
+						}
+					}
+				}
+			}
+			continue
+		}
+		posArgs = append(posArgs, a)
+	}
+	return fs.Parse(append(flagArgs, posArgs...))
+}
+
 func cmdPlan(args []string) error {
 	fs := flag.NewFlagSet("plan", flag.ContinueOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "config file path")
 	presetID := fs.String("preset", "", "preset ID (default: config defaults.preset)")
 	asJSON := fs.Bool("json", false, "output JSON")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexibleFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
@@ -434,7 +491,7 @@ func cmdApply(args []string) error {
 	confirm := fs.String("confirm", "", "type owner/repo for irrecoverable deletions")
 	yes := fs.Bool("yes", false, "proceed without interactive prompt for recoverable changes")
 	actor := fs.String("actor", "cli", "actor name recorded in audit log")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexibleFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
@@ -628,7 +685,7 @@ func cmdRepack(args []string) error {
 	fs := flag.NewFlagSet("repack", flag.ContinueOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "config file path")
 	prune := fs.String("prune", "1.hour.ago", "gc.pruneExpire value")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexibleFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
@@ -669,7 +726,7 @@ func cmdSub(args []string) error {
 	targetOrg := fs.String("to", "", "target Forgejo org")
 	presetID := fs.String("preset", "own-backup", "preset ID")
 	mode := fs.String("mode", "continuous", "once or continuous")
-	if err := fs.Parse(rest); err != nil {
+	if err := parseFlexibleFlags(fs, rest); err != nil {
 		return err
 	}
 	_, st, eng, err := loadEngine(*cfgPath)
@@ -863,7 +920,7 @@ func cmdImport(args []string) error {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	cfgPath := fs.String("config", defaultConfigPath(), "config file path")
 	dryRun := fs.Bool("dry-run", false, "preview without creating mirrors")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlexibleFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {

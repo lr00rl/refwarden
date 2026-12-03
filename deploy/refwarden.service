@@ -6,8 +6,9 @@ RequiresMountsFor=/var/lib/forgejo
 
 [Service]
 User=git
-Group=refwarden-web
-UMask=0007
+Group=git
+SupplementaryGroups=refwarden-web
+UMask=0027
 ExecStart=/usr/local/bin/refwarden serve --config /etc/refwarden/refwarden.toml
 Environment=HOME=/var/lib/forgejo/data/home
 RuntimeDirectory=refwarden

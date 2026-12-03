@@ -260,16 +260,20 @@ func (e *Engine) ComputeLedger(ctx context.Context, owner, name string, referenc
 		return nil, err
 	}
 	var keptBytes, reclaimBytes int64
-	if len(keptRefs) > 0 {
-		keptBytes, err = e.Git.DiskUsageForRefs(ctx, repoDir, keptRefs, nil)
-		if err != nil {
-			return nil, fmt.Errorf("disk usage kept: %w", err)
+	if len(dropRefs) == 0 {
+		// Fast path: every ref in the repository is kept, so no need to walk millions of objects with rev-list!
+		keptBytes = diskBytes
+		reclaimBytes = 0
+	} else {
+		if len(keptRefs) > 0 {
+			if kb, err := e.Git.DiskUsageForRefs(ctx, repoDir, keptRefs, nil); err == nil {
+				keptBytes = kb
+			} else {
+				keptBytes = diskBytes
+			}
 		}
-	}
-	if len(dropRefs) > 0 {
-		reclaimBytes, err = e.Git.DiskUsageForRefs(ctx, repoDir, dropRefs, keptRefs)
-		if err != nil {
-			return nil, fmt.Errorf("disk usage reclaimable: %w", err)
+		if rb, err := e.Git.DiskUsageForRefs(ctx, repoDir, dropRefs, keptRefs); err == nil {
+			reclaimBytes = rb
 		}
 	}
 	otherBytes := diskBytes - keptBytes - reclaimBytes
@@ -342,11 +346,20 @@ func (e *Engine) BuildPlan(ctx context.Context, owner, name string, target polic
 
 	diskBytes, _ := gitops.DirBytes(repoDir)
 	var keptBytes, reclaimBytes int64
-	if len(keptRefs) > 0 {
-		keptBytes, _ = e.Git.DiskUsageForRefs(ctx, repoDir, keptRefs, nil)
-	}
-	if len(delRefs) > 0 {
-		reclaimBytes, _ = e.Git.DiskUsageForRefs(ctx, repoDir, delRefs, keptRefs)
+	if len(delRefs) == 0 {
+		keptBytes = diskBytes
+		reclaimBytes = 0
+	} else {
+		if len(keptRefs) > 0 {
+			if kb, err := e.Git.DiskUsageForRefs(ctx, repoDir, keptRefs, nil); err == nil {
+				keptBytes = kb
+			} else {
+				keptBytes = diskBytes
+			}
+		}
+		if rb, err := e.Git.DiskUsageForRefs(ctx, repoDir, delRefs, keptRefs); err == nil {
+			reclaimBytes = rb
+		}
 	}
 	otherBytes := diskBytes - keptBytes - reclaimBytes
 	if otherBytes < 0 {
@@ -500,6 +513,9 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 	if logf == nil {
 		logf = func(string) {}
 	}
+	// Only pass Forgejo Sudo header when actor is an actual allowed Forgejo username, never for synthetic
+	// identifiers like "cli-adopt" or "refwarden-auto" (Forgejo returns 404 when Sudo names a non-existent user).
+	sudoUser := e.sudoUserFor(actor)
 	e.mu.Lock()
 	if e.paused {
 		e.mu.Unlock()
@@ -561,11 +577,11 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 		restoreVal := finalInterval
 		if _, err := e.FJ.EditRepo(rctx, plan.Owner, plan.Name, forgejo.EditRepoRequest{
 			MirrorInterval: forgejo.StrPtr(restoreVal),
-		}, actor); err != nil {
+		}, sudoUser); err != nil {
 			// Fallback to savedInterval if target interval was rejected.
 			_, _ = e.FJ.EditRepo(rctx, plan.Owner, plan.Name, forgejo.EditRepoRequest{
 				MirrorInterval: forgejo.StrPtr(savedInterval),
-			}, actor)
+			}, sudoUser)
 		}
 		if job != nil {
 			job.QuiescedRepo = ""
@@ -586,7 +602,7 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 		logf(fmt.Sprintf("quiescing %s (saving interval %s -> 0s)", plan.FullName, savedInterval))
 		if _, err := e.FJ.EditRepo(ctx, plan.Owner, plan.Name, forgejo.EditRepoRequest{
 			MirrorInterval: forgejo.StrPtr("0s"),
-		}, actor); err != nil {
+		}, sudoUser); err != nil {
 			return fmt.Errorf("quiesce mirror interval: %w", err)
 		}
 		quiesced = true
@@ -642,7 +658,7 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 		}
 		grace := normalizeGitExpire(e.Cfg.Maintenance.ReclaimGrace)
 		logf(fmt.Sprintf("running bounded cruft-pack gc (prune=%s, pack.threads=1, windowMemory=256m)", grace))
-		if err := e.Git.GC(ctx, repoDir, grace); err != nil {
+	if err := e.Git.GC(ctx, repoDir, grace); err != nil {
 			return fmt.Errorf("gc %s: %w", plan.FullName, err)
 		}
 	}
@@ -663,7 +679,7 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 		HasPackages:     forgejo.BoolPtr(pol.HasPackages),
 		HasActions:      forgejo.BoolPtr(pol.HasActions),
 	}
-	if _, err := e.FJ.EditRepo(ctx, plan.Owner, plan.Name, editReq, actor); err != nil {
+	if _, err := e.FJ.EditRepo(ctx, plan.Owner, plan.Name, editReq, sudoUser); err != nil {
 		return fmt.Errorf("update Forgejo repo settings: %w", err)
 	}
 	quiesced = false
@@ -674,7 +690,7 @@ func (e *Engine) ApplyPlan(ctx context.Context, plan *Plan, actor string, job *s
 
 	// Step 5: Trigger a real Forgejo mirror-sync so DB branches/tags/size refresh, then verify.
 	logf("triggering Forgejo mirror-sync to verify refspecs and refresh DB metadata")
-	if err := e.FJ.MirrorSync(ctx, plan.Owner, plan.Name, actor); err != nil {
+	if err := e.FJ.MirrorSync(ctx, plan.Owner, plan.Name, sudoUser); err != nil {
 		logf(fmt.Sprintf("warning: mirror-sync returned error (may still be queued or upstream unreachable): %v", err))
 	}
 
@@ -816,9 +832,10 @@ func (e *Engine) CreateMirror(ctx context.Context, req CreateMirrorRequest, acto
 	}
 	defer func() { _ = e.Store.DeleteIntent(targetOrg, repoName) }()
 
+	sudoUser := e.sudoUserFor(actor)
 	// Ensure target org exists when not the current user.
 	if u, err := e.FJ.GetUser(ctx, targetOrg); err != nil || u == nil {
-		_ = e.FJ.EnsureOrg(ctx, targetOrg, "Mirror organization managed by Refwarden", actor)
+		_ = e.FJ.EnsureOrg(ctx, targetOrg, "Mirror organization managed by Refwarden", sudoUser)
 	}
 
 	if len(desc) > 255 {
@@ -838,7 +855,7 @@ func (e *Engine) CreateMirror(ctx context.Context, req CreateMirrorRequest, acto
 		LFS:            pol.LFS,
 	}
 	logf(fmt.Sprintf("migrating %s -> %s/%s (service=%s, preset=%s)", parsed.Canonical, targetOrg, repoName, service, pol.Preset))
-	created, err := e.FJ.MigrateRepo(ctx, migReq, actor)
+	created, err := e.FJ.MigrateRepo(ctx, migReq, sudoUser)
 	if err != nil {
 		return nil, err
 	}
@@ -885,7 +902,7 @@ func (e *Engine) CreateMirror(ctx context.Context, req CreateMirrorRequest, acto
 	if homepage != "" {
 		edit.Website = forgejo.StrPtr(homepage)
 	}
-	if _, err := e.FJ.EditRepo(ctx, targetOrg, repoName, edit, actor); err != nil {
+	if _, err := e.FJ.EditRepo(ctx, targetOrg, repoName, edit, sudoUser); err != nil {
 		logf(fmt.Sprintf("warn: PATCH repo units: %v", err))
 	}
 
@@ -1044,7 +1061,7 @@ func (e *Engine) RunSubscription(ctx context.Context, sub store.Subscription, ac
 	if logf == nil {
 		logf = func(string) {}
 	}
-	if err := e.FJ.EnsureOrg(ctx, sub.TargetOrg, fmt.Sprintf("Pull mirror of GitHub %s (managed by Refwarden)", sub.SourceOwner), actor); err != nil {
+	if err := e.FJ.EnsureOrg(ctx, sub.TargetOrg, fmt.Sprintf("Pull mirror of GitHub %s (managed by Refwarden)", sub.SourceOwner), e.sudoUserFor(actor)); err != nil {
 		return "", fmt.Errorf("ensure org %s: %w", sub.TargetOrg, err)
 	}
 	items, err := e.PreviewSubscription(ctx, sub)
@@ -1134,7 +1151,7 @@ func (e *Engine) RecoverInterruptedJobs(ctx context.Context) int {
 			if ok {
 				_, _ = e.FJ.EditRepo(ctx, owner, name, forgejo.EditRepoRequest{
 					MirrorInterval: forgejo.StrPtr(j.SavedMirrorInterval),
-				}, "refwarden-recovery")
+				}, "")
 			}
 			j.QuiescedRepo = ""
 		}
@@ -1215,6 +1232,19 @@ func normalizeGitExpire(s string) string {
 		return fmt.Sprintf("%d.minutes.ago", mins)
 	}
 	return "1.hour.ago"
+}
+
+func (e *Engine) sudoUserFor(actor string) string {
+	actor = strings.TrimSpace(actor)
+	if actor == "" {
+		return ""
+	}
+	for _, u := range e.Cfg.Auth.AllowedUsers {
+		if strings.EqualFold(strings.TrimSpace(u), actor) {
+			return strings.TrimSpace(u)
+		}
+	}
+	return ""
 }
 
 func max64(a, b int64) int64 {

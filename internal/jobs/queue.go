@@ -24,16 +24,18 @@ type Queue struct {
 	store *store.Store
 	ch    chan queuedItem
 
-	mu     sync.RWMutex
-	subs   map[string]map[chan string]struct{}
-	active *store.Job
+	mu      sync.RWMutex
+	subs    map[string]map[chan string]struct{}
+	active  *store.Job
+	pending map[string]*store.Job
 }
 
 func NewQueue(st *store.Store) *Queue {
 	return &Queue{
-		store: st,
-		ch:    make(chan queuedItem, 64),
-		subs:  make(map[string]map[chan string]struct{}),
+		store:   st,
+		ch:      make(chan queuedItem, 64),
+		subs:    make(map[string]map[chan string]struct{}),
+		pending: make(map[string]*store.Job),
 	}
 }
 
@@ -52,7 +54,14 @@ func (q *Queue) Start(ctx context.Context) {
 }
 
 // Enqueue creates a persisted job record and schedules fn on the serial worker.
+// Returns an existing active/queued job without duplicating if an identical kind+target is already pending.
 func (q *Queue) Enqueue(kind, target, actor string, fn WorkFn) (*store.Job, error) {
+	key := kind + ":" + target
+	q.mu.Lock()
+	if existing, ok := q.pending[key]; ok {
+		q.mu.Unlock()
+		return existing, nil
+	}
 	id := newJobID()
 	j := &store.Job{
 		ID:        id,
@@ -64,12 +73,16 @@ func (q *Queue) Enqueue(kind, target, actor string, fn WorkFn) (*store.Job, erro
 		Logs:      []string{fmt.Sprintf("[%s] queued %s for %s", time.Now().UTC().Format("15:04:05"), kind, target)},
 	}
 	if err := q.store.SaveJob(j); err != nil {
+		q.mu.Unlock()
 		return nil, err
 	}
 	select {
 	case q.ch <- queuedItem{job: j, fn: fn}:
+		q.pending[key] = j
+		q.mu.Unlock()
 		return j, nil
 	default:
+		q.mu.Unlock()
 		j.State = store.JobFailed
 		j.Error = "job queue is full"
 		_ = q.store.SaveJob(j)
@@ -86,6 +99,7 @@ func (q *Queue) runOne(ctx context.Context, item queuedItem) {
 	defer func() {
 		q.mu.Lock()
 		q.active = nil
+		delete(q.pending, j.Kind+":"+j.Target)
 		q.mu.Unlock()
 		q.closeSubs(j.ID)
 	}()
